@@ -1,5 +1,7 @@
 # Vision2Brick: A 3D Vision-Based System for Digital Modeling and LEGO Creation
 
+![Vision2Brick 项目封面：华南理工大学广州国际校区图书馆与 LEGO 人仔合影](docs/assets/vision2brick-cover.png)
+
 将照片、三维模型或场景中的物体制作成数字 LEGO 模型，并在网页中预览、下载 MPD 和查看拼搭产物。
 
 ## 1 项目背景
