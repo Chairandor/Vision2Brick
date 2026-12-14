@@ -21,7 +21,7 @@ const skip = document.querySelector('#skip');
 const colors = getComputedStyle(document.documentElement);
 const pieces = [];
 let columns = 0;
-const word = title.textContent;
+const word = title.textContent.trim();
 let dot;
 for (const [index, letter] of [...word].entries()) {
   const rows = glyphs[letter].map(row => row.split(''));
@@ -197,7 +197,41 @@ function play() {
   frame = requestAnimationFrame(tick);
 }
 
-if (ctx && ctx.roundRect) {
+// Inside the workbench, show the completed wordmark without replaying the intro.
+function drawWorkbench() {
+  const scale = canvas.width / (columns + .5);
+  for (const p of pieces) {
+    place(p.w, p.h, p.color, (p.x + p.w / 2 + .1) * scale,
+          (p.y + p.h / 2 + .4) * scale, scale, 0);
+  }
+  const stack = document.createElement('canvas');
+  stack.width = 444;
+  stack.height = 324;
+  const pen = stack.getContext('2d');
+  pen.shadowColor = '#47391940';
+  pen.shadowBlur = 20;
+  pen.shadowOffsetY = 14;
+  for (const [x, y, w, color, tilt] of [
+    [246, 219, 4, 'green', .14], [123, 156, 2, 'yellow', -.25], [267, 89, 3, 'red', .14],
+  ]) {
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(tilt);
+    pen.drawImage(brick(w, 2, color), -(w / 2 + .25) * 62, -78, (w + 1) * 62, 186);
+    pen.restore();
+  }
+  document.documentElement.style.setProperty('--stack', 'url(' + stack.toDataURL() + ')');
+  for (const color of ['green', 'blue', 'yellow', 'red', 'teal']) {
+    const icon = brick(2, 1, color);
+    document.documentElement.style.setProperty('--brick-' + color, 'url(' + icon.toDataURL() + ')');
+  }
+}
+
+if (ctx && ctx.roundRect && !skip) {
+  drawWorkbench();
+} else if (!skip) {
+  canvas.replaceWith(word);
+} else if (ctx && ctx.roundRect) {
   title.style.color = 'transparent';
   title.style.fontSize = '0';
   document.querySelectorAll('.choice').forEach((link, i) => link.style.animationDelay = i * 55 + 'ms');

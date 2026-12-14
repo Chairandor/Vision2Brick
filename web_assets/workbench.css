@@ -1,0 +1,257 @@
+/* Keep the baseplate outside the work surface. */
+:root {
+  --teal: #357573;
+  --ink: #28322c;
+  --muted: #64695e;
+  --edge: #d4cebf;
+  --key: linear-gradient(#fffefa, #f5f1e6);
+  --key-shadow: inset 0 1px 1px #fff, 0 2px 0 #d5cebe, 0 4px 6px #54462e0c;
+  --plate-shadow: inset 0 2px 1px white, 0 4px 0 #ddd7c9, 0 5px 0 #c8c2b2, 0 12px 24px #50432910;
+}
+body {
+  background: radial-gradient(ellipse at top, #fffdf6, transparent 74%),
+              linear-gradient(135deg, #ece8dc, #f8f6ef 55%, #e7ecdf) fixed;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  min-height: 100vh;
+}
+body::before {
+  content: ""; position: fixed; z-index: -1; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 49%, #f5f2e9 0 6px, transparent 7px),
+    radial-gradient(circle at 49% 46%, #fffefb 0 7px, transparent 8px),
+    radial-gradient(circle at 51% 54%, #8c836962 0 6px, transparent 9px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(100deg, #0009, #0002 24%, #0002 70%, #0009);
+}
+.shell { padding: 24px clamp(16px, 3vw, 42px) 76px; max-width: 1480px }
+.shell .hero { flex-direction: row; align-items: center; justify-content: flex-start; gap: 18px; margin-bottom: 22px }
+.hero h1 { flex: none; margin: 0 }
+.home-link, .home-link canvas { width: clamp(240px, 22vw, 314px); display: block }
+.return-home {
+  font-weight: 600; font-size: 14px; text-decoration: none; color: var(--green);
+  border-left: 1px solid #c7c3b5; padding: 2px 0 2px 18px;
+}
+.return-home:hover { text-decoration: underline }
+.badge {
+  margin-left: auto; min-width: 0; overflow-wrap: anywhere;
+  padding: 7px 14px; font-size: 13px; color: #335841;
+  box-shadow: 0 2px 0 #d9d4c7; font-weight: 600;
+}
+.badge::before {
+  content: ""; display: inline-block; margin-right: 8px; width: 9px; height: 9px;
+  border-radius: 50%; background: #49956b; box-shadow: inset 0 1px 2px #fff9, 0 1px 0 #216048;
+}
+.shell .mode-switch {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px; margin: 0 0 26px;
+}
+#mode2dButton { --piece: var(--brick-green) }
+#mode3dButton { --piece: var(--brick-blue) }
+#modeSceneButton { --piece: var(--brick-yellow) }
+#arch-tab-building { --piece: var(--brick-red) }
+#modeArButton { --piece: var(--brick-teal) }
+.shell .mode-switch button {
+  display: flex; justify-content: center; align-items: center; gap: 6px;
+  font-size: clamp(14px, 1.15vw, 16px); min-height: 54px; padding: 10px 5px;
+  border-radius: 15px; border: 1px solid var(--edge); font-weight: 700;
+  background: var(--key); box-shadow: var(--plate-shadow);
+  transition: transform .15s, box-shadow .15s;
+}
+.mode-switch button::before {
+  content: ""; width: 42px; height: 28px; flex: none;
+  background: var(--piece) center / contain no-repeat;
+  transform: translateY(2px) rotate(-10deg);
+}
+.shell .mode-switch button.active {
+  background: linear-gradient(#ffe17d, #f6ce55);
+  box-shadow: inset 0 2px 1px #fff9, 0 4px 0 #dca932, 0 5px 0 #c9962a, 0 10px 20px #80592220;
+  border-color: #dba931; color: #422e11;
+}
+.shell .mode-switch button:hover { transform: translateY(-2px); filter: none }
+.shell .mode-switch button:active { transform: translateY(3px); box-shadow: var(--key-shadow) }
+.shell :is(button, a, input, select):focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+
+.shell .grid, .shell #threeWorkflow, .shell #arch-workspace {
+  grid-template-columns: minmax(310px, 30%) minmax(0, 1fr);
+  align-items: start; gap: 22px;
+}
+.shell:has(#arch-tab-building.active) .badge { display: none }
+#arch-examples .stage-divider { margin: 22px 0 16px }
+.shell .panel {
+  min-width: 0; padding: clamp(16px, 1.6vw, 24px); border-radius: 20px;
+  background: var(--panel); box-shadow: var(--plate-shadow); border-color: var(--edge);
+}
+.panel h2, .assistant-head h2, .model-edit-head h2 {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 18px; letter-spacing: .015em; font-weight: 750;
+}
+.panel h2::before, .assistant-head h2::before, .model-edit-head h2::before {
+  content: ""; width: 10px; height: 19px; border-radius: 3px; flex: none;
+  background: var(--mark, var(--green)); box-shadow: inset 0 2px 1px #ffffff59, inset 0 -3px 1px #0002;
+}
+.panel:nth-child(2), .model-edit-head { --mark: var(--blue) }
+#arch-examples, .assistant-head { --mark: var(--red) }
+.panel label { color: #4b5147; margin: 14px 0 7px }
+.panel .fileline { display: flex; align-items: center; gap: 9px; min-width: 0 }
+.panel .fileline > :is(input, select) { min-width: 0; flex: 1 }
+.panel .fileline > button { flex: none }
+.panel :is(input[type=text], input[type=number], select), .chat-compose textarea, .model-edit-chat textarea {
+  min-width: 0; font-size: 14px; color: var(--ink); border-color: #d6d1c3; background-color: #fffefa;
+  border-radius: 10px; box-shadow: inset 0 2px 3px #42371d0c;
+}
+.panel select:disabled { background: #f6f3ea; color: #76766b; opacity: 1 }
+.panel :is(button:not(.primary,.danger,.title-link,.delete-model,.upload-revision,[data-confirm],.ar-easter-fab),.three-guide),
+.assistant-head button, .model-edit-actions button:not(.primary) {
+  background: var(--key); border: 1px solid var(--edge); box-shadow: var(--key-shadow);
+  padding: 9px 13px; font-weight: 650; font-size: 14px; border-radius: 10px;
+}
+.shell .panel button:disabled { opacity: .68; box-shadow: none; cursor: not-allowed }
+.shell .panel button:not(:disabled):active, .assistant-launch:active { transform: translateY(2px); box-shadow: none }
+.shell button.primary, .model-edit-dialog button.primary {
+  background: linear-gradient(#ffe17d, #f4c84e); color: #392b12; font-size: 15px;
+  border: 1px solid #dbb345; box-shadow: inset 0 1px 1px #fff8, 0 3px 0 #d3a538;
+}
+.shell .stage-console .stage-controls { gap: 10px }
+.shell .stage-console .stage-controls .primary:not([data-stage-action="lego"],[data-run-stage="lego"]) {
+  color: #28563f; border: 1px solid #aabfac; background: linear-gradient(#eff7eb, #e1efdd);
+  box-shadow: inset 0 1px 1px white, 0 2px 0 #b4c6b4;
+}
+.shell .stage-console .stage-controls .primary:not(:disabled):hover { filter: brightness(.96) }
+.shell .stage-console .stage-controls .primary:disabled { box-shadow: none }
+.stage-console .stage-divider { margin: 5px 0; border-top: 1px dashed #dad4c5 }
+.shell .stage-console .version-row :is(select, button) { font-size: 13px; padding: 7px 10px }
+.shell .stage-console .version-row button { background: #f2efe6; color: #535b50 }
+.shell .steps { gap: 6px; margin-bottom: 14px }
+.shell .step {
+  padding: 10px 4px; border: 1px solid #ddd8ca; border-bottom-width: 3px;
+  background: linear-gradient(#f8f6f0, #eeeade); color: #67685d; font-weight: 600;
+}
+.shell .step.active { color: #fff; background: #44805e; border-color: #336948 }
+.shell .step.wait { background: #fff0be; border-color: #ecd589; color: #714d09 }
+.shell .meta { align-items: center; margin: 12px 0 16px; font-size: 12px; overflow-wrap: anywhere }
+.shell .meta span { background: #f4f1e8; min-width: 0 }
+.shell .log-toggle { margin: 0 0 0 auto }
+.shell .log-toggle button[data-log-toggle] { font-size: 12px; padding: 6px 13px; border-radius: 9px }
+.shell .log-toggle button[aria-expanded=true] { background: #dfebdd; color: #28563f }
+.shell .log { border-radius: 14px; background: #24342d; margin: 14px 0 }
+.shell .artifact-heading { border-top: 1px solid #e4dece; padding: 17px 0; gap: 12px }
+.shell .artifact-heading h2 { margin: 0 }
+#arch-workspace .artifact-heading { border-top: 0; padding-top: 0 }
+.shell :is(.artifact,.three-view-card,.ar-card) {
+  border: 1px solid var(--line); border-radius: 15px; background: #fffefa;
+  box-shadow: 0 3px 0 #e8e3d7; min-width: 0;
+}
+.shell :is(.three-view-title, .ar-card-heading) { background: #f8f5ed; padding: 12px 14px }
+.shell :is(.ar-viewport, .three-viewport), .shell .empty {
+  background: radial-gradient(#dcd7ca .9px, transparent 1.2px) 50% 50% / 19px 19px, #f6f4ec;
+}
+.shell .empty {
+  min-height: clamp(260px, 43vh, 460px); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 16px; padding: 24px;
+  border-radius: 15px; font-size: 14px; color: #666a60;
+}
+.shell .empty::before {
+  content: ""; display: block; width: 148px; height: 108px;
+  background: var(--stack) center / contain no-repeat;
+}
+.shell .artifact img, .shell .model-preview, .model-edit-dialog .model-preview {
+  background: repeating-conic-gradient(#e8e6dd 0 25%, #f2f0e9 0 50%) center / 20px 20px;
+}
+.shell .artifact .model-preview, .model-edit-dialog .model-preview {
+  background: radial-gradient(ellipse at 50% 26%, #f5f5ed, #e2e5dd);
+}
+.shell .artifact .info { padding: 13px }
+.shell .artifact .info b { font-size: 14px }
+.shell .artifact .title-link { color: #2d537f }
+.shell .artifacts { gap: 16px; grid-template-columns: repeat(3, minmax(0,1fr)) }
+/* The usual image run has four main previews, followed by collapsed intermediate files. */
+@media (min-width: 1280px) {
+  body:not(.assistant-open) #artifacts:has(> .artifact:nth-child(4)):not(:has(> .artifact:nth-child(5), > .artifact-pair)) {
+    grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px;
+  }
+}
+.shell .artifact.choice-card { border-color: #8daa86 }
+.shell .three-placeholder:not([hidden]), .shell .ar-placeholder:not([hidden]) {
+  flex-direction: column; gap: 10px;
+}
+.shell .three-placeholder:not([hidden])::before, .shell .ar-placeholder:not([hidden])::before {
+  content: ""; width: 64px; height: 42px; transform: rotate(-12deg);
+  background: var(--brick-blue) center / contain no-repeat;
+}
+.shell :is(.three-view-card:nth-child(2), #arVideoHome) :is(.three-placeholder,.ar-placeholder)::before {
+  background-image: var(--brick-green); transform: rotate(12deg);
+}
+.shell .ar-gesture-settings, .shell .ar-gesture-status, .shell .upload-preview { background: #f6f4eb }
+.assistant-launch:not([hidden]), .ar-easter-fab:not([hidden]) {
+  display: flex; align-items: center; gap: 9px; border-radius: 15px;
+  padding: 13px 21px; background: linear-gradient(#468663, #347451); color: white;
+  box-shadow: 0 4px 0 #20553c, 0 10px 24px #25362633, inset 0 2px 0 #fff3; font-size: 15px;
+}
+.assistant-panel, .model-edit-dialog { background: var(--panel) }
+.assistant-head, .model-edit-head { background: linear-gradient(#fffef7,#f5f1e6) }
+.assistant-panel .chat-line { background: #f1eee4; border: 1px solid #e6e1d3; border-radius: 14px }
+.assistant-panel .chat-line.user { background: #e3efdf; border-color: #d4e5cf }
+.chat-compose .primary { box-shadow: 0 2px 0 #c49d37 }
+
+@media (min-width: 1101px) {
+  .assistant-open .shell { padding-inline: 19px }
+  .assistant-open .shell #imageWorkflow { grid-template-columns: clamp(280px, 23vw, 360px) minmax(0, 1fr); gap: 15px }
+  .assistant-open .shell .panel { padding: 16px }
+  .assistant-open .shell .artifacts { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .assistant-open .shell .mode-switch button { font-size: 13px; gap: 0 }
+  .assistant-open .shell .mode-switch button::before { width: 32px; height: 22px }
+}
+@media (min-width: 1101px) and (max-width: 1330px) {
+  .assistant-open .shell .mode-switch button::before { display: none }
+  .assistant-open .shell .mode-switch { gap: 7px }
+}
+@media (max-width: 1100px) {
+  .shell { padding: 18px 18px 75px }
+  .shell .mode-switch { gap: 9px }
+  .shell .mode-switch button { font-size: 13px; min-height: 46px; gap: 1px }
+  .shell .mode-switch button::before { width: 34px; height: 23px }
+  .shell .artifacts { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .shell .panel { padding: 16px }
+}
+@media (max-width: 900px) {
+  .shell .grid, .shell #threeWorkflow, .shell #arch-workspace { grid-template-columns: minmax(0, 1fr) }
+  .shell .mode-switch button { flex-direction: column; gap: 3px; font-size: 12px }
+  .shell .hero { gap: 12px; margin-bottom: 16px }
+}
+@media (max-width: 660px) {
+  .shell { padding: 16px 12px 82px }
+  .shell .mode-switch { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 12px 7px; margin-bottom: 20px }
+  .shell .mode-switch button { grid-column: span 2; font-size: clamp(10px, 2.9vw, 13px); border-radius: 12px; padding: 7px 2px }
+  .shell .mode-switch button:nth-last-child(-n+2) { grid-column: span 3; flex-direction: row; gap: 5px }
+  .home-link, .home-link canvas { width: min(50vw,240px) }
+  .shell .hero { gap: 8px; flex-wrap: wrap }
+  .return-home { padding-left: 9px; font-size: 12px }
+  .shell .badge { font-size: 11px; padding: 5px 8px }
+  .shell .badge::before { display: none }
+  .shell .panel { padding: 14px }
+  .shell .panel h2 { font-size: 16px; gap: 7px }
+  .shell .steps { grid-template-columns: repeat(auto-fit, minmax(82px,1fr)) }
+  .shell .ar-fields, .shell .three-view-grid { grid-template-columns: minmax(0, 1fr) }
+  .shell .artifacts { grid-template-columns: minmax(0, 1fr) }
+  .shell .artifact-pair { grid-column: 1 }
+  .shell .pair-cards { grid-template-columns: minmax(0,1fr) }
+  .scene-explorer-head .actions { width: 100%; grid-template-columns: 1fr }
+}
+
+/* Model detail and comparison share the same raised surfaces. */
+.page .choice, .page .viewer-panel, .page .parts-panel, .shell .comparison-option {
+  background: var(--panel, #fffdf7); box-shadow: var(--plate-shadow);
+}
+.page .choice { --accent: var(--green); border-color: var(--edge) }
+.page #showInstructions { --accent: var(--blue, #345995) }
+.page #showVerification { --accent: #af641c }
+.page .choice .icon {
+  background: color-mix(in srgb, var(--accent) 10%, #fffdf7);
+  color: var(--accent); box-shadow: inset 0 -3px 1px #3020000e;
+}
+.page .choice:hover:not(:disabled) {
+  border-color: var(--accent); box-shadow: 0 5px 0 var(--accent), 0 18px 26px -8px #53492c40;
+}
+.page .generate { box-shadow: 0 3px 0 #cca234 }
+.page .viewer-area { background: repeating-conic-gradient(#eeeae0 0 25%, #f7f5ef 0 50%) center / 20px 20px }
+.shell .comparison-option.selected { box-shadow: 0 4px 0 var(--green) }

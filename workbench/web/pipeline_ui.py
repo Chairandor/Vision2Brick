@@ -1709,9 +1709,15 @@ label{display:block;font-size:13px;font-weight:700;margin:13px 0 6px}input[type=
 .log-toggle{display:flex;margin-bottom:9px}
 .log-toggle button{padding:6px 12px;font-size:12px}
 .log-toggle button[aria-expanded=true]{background:#dfeade;color:#285a3f}
-</style></head>
+</style>
+<link rel="stylesheet" href="/static/workbench.css">
+</head>
 <body><div class="shell">
-<div class="hero"><div><h1>Vision2Brick</h1><p>一站式 LEGO 创作与展示工作台</p></div><div id="badge" class="badge">就绪</div></div>
+<header class="hero">
+  <h1><a class="home-link" href="/" aria-label="Vision2Brick 首页"><canvas id="logo" width="960" height="132">Vision2Brick</canvas></a></h1>
+  <a class="return-home" href="/">← 首页</a>
+  <div id="badge" class="badge">就绪</div>
+</header>
 <div class="grid"><section class="panel stage-console"><h2>输入与运行设置</h2>
 <label for="imagePath">输入图片</label>
 <div class="fileline"><input id="imagePath" type="text" value="__DEFAULT_IMAGE__" placeholder="上传图片，或填写服务器上的绝对路径"><button type="button" onclick="document.getElementById('file').click()">上传图片</button></div>
@@ -1754,12 +1760,18 @@ label{display:block;font-size:13px;font-weight:700;margin:13px 0 6px}input[type=
 <div class="stop-actions"><button id="stageStopButton" class="danger" type="button" onclick="stopRun()" disabled>停止当前任务</button></div>
 </section>
 <section class="panel"><div class="steps" id="steps"><div class="step">输入</div><div class="step">Hunyuan 几何</div><div class="step">UniTEX 六视图</div><div class="step">贴图与校正</div><div class="step">LEGO</div></div>
-<div class="meta"><span id="runDir">尚未运行</span><span id="elapsed">0 秒</span></div><div id="notices" class="notices"></div>
-<div class="log-toggle"><button type="button" id="imageShowLog" data-log-toggle aria-controls="log" aria-expanded="false">日志</button></div>
+<div class="meta"><span id="runDir">尚未运行</span><span id="elapsed">0 秒</span><div class="log-toggle"><button type="button" id="imageShowLog" data-log-toggle aria-controls="log" aria-expanded="false">日志</button></div></div><div id="notices" class="notices"></div>
+
 <pre id="log" class="log" hidden>等待任务……</pre>
-<div class="artifact-heading"><h2 style="margin-top:18px">产物与预览</h2><button type="button" onclick="$('modelFile').click()">上传 GLB / MPD</button><input id="modelFile" type="file" accept=".glb,.mpd,model/gltf-binary" hidden onchange="upload3D(this)"></div><div id="artifacts" class="empty">运行后会在这里显示检查图和模型下载链接</div>
+<div class="artifact-heading"><h2>产物与预览</h2><button type="button" onclick="$('modelFile').click()">上传 GLB / MPD</button><input id="modelFile" type="file" accept=".glb,.mpd,model/gltf-binary" hidden onchange="upload3D(this)"></div><div id="artifacts" class="empty">运行后会在这里显示检查图和模型下载链接</div>
 </section></div></div>
-<button id="assistantLaunch" class="assistant-launch" onclick="toggleAssistant(true)">打开阶段助手</button>
+<button id="assistantLaunch" class="assistant-launch" onclick="toggleAssistant(true)">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <path d="M7 5V3h10v2M4 6h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-5 3v-3H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/>
+    <path d="M8 11v3m8-3v3" stroke-width="2.8" stroke-linecap="round"/>
+  </svg>
+  打开阶段助手
+</button>
 <aside id="assistantPanel" class="assistant-panel" hidden aria-label="阶段助手">
   <div class="assistant-head"><h2>阶段助手</h2><button onclick="toggleAssistant(false)" aria-label="收起助手">收起 ×</button></div>
   <div id="chatHistory" class="chat-history"><div class="chat-line">选择阶段或对话模型，然后描述想检查或修改的内容。修改会先生成候选，原版不会覆盖。__ASSISTANT_HINT__</div></div>
@@ -1784,6 +1796,7 @@ label{display:block;font-size:13px;font-weight:700;margin:13px 0 6px}input[type=
   <div class="model-edit-body"><div id="modelEditView" class="model-edit-view"></div><section class="model-edit-chat"><h3>3D 修改助手</h3><div id="modelEditHistory" class="chat-history" aria-live="polite"></div><form id="modelEditForm"><textarea id="modelEditInput" aria-label="修改要求" placeholder="描述想修改的地方……" required></textarea><button id="sendModelEdit" type="submit" class="primary">发送 ↑</button></form></section></div>
 </dialog>
 <script type="importmap">{"imports":{"three":"/static/three/three.module.js","three/addons/":"/static/three/addons/"}}</script>
+<script type="module" src="/static/home.js"></script>
 <script type="module" src="/static/model-preview.js"></script>
 <script src="/static/model-edit.js"></script>
 <script>
@@ -2044,7 +2057,7 @@ refresh();setInterval(()=>{if(!polling)refresh()},5000);
 THREE_D_HTML = (STATIC_ROOT / "three-pipeline.html").read_text(encoding="utf-8")
 HTML = HTML.replace('<body>', '<body data-default-mode="__DEFAULT_MODE__">', 1)
 HTML = HTML.replace('<div class="grid"><section class="panel stage-console">',
-    '<div class="mode-switch"><a class="home-link" href="/">← 首页</a>'
+    '<div class="mode-switch" role="navigation" aria-label="切换工作台">'
     '<button id="mode2dButton" type="button">图片 → 3D → LEGO</button><button id="mode3dButton" type="button">3D 文件 → LEGO</button></div>'
     + THREE_D_HTML + '<div id="imageWorkflow" class="grid"><section class="panel stage-console">', 1)
 HTML = HTML.replace('</body></html>', '<script type="module" src="/static/three-pipeline.js"></script></body></html>', 1)
@@ -2266,11 +2279,12 @@ class Handler(BaseHTTPRequestHandler):
             })
         elif parsed.path.startswith("/static/"):
             path = (STATIC_ROOT / parsed.path.removeprefix("/static/")).resolve()
-            if not path.is_file() or path.suffix != ".js" or not path.is_relative_to(STATIC_ROOT.resolve()):
+            if not path.is_file() or path.suffix not in {".js", ".css"} or not path.is_relative_to(STATIC_ROOT.resolve()):
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             self.send_response(200)
-            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            content_type = "text/css" if path.suffix == ".css" else "text/javascript"
+            self.send_header("Content-Type", content_type + "; charset=utf-8")
             self.send_header("Content-Length", str(path.stat().st_size))
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()

@@ -95,3 +95,9 @@ select, .input-wrap {color: var(--ink); background: white; border: 1px solid var
     .sidebar, .scene-area {padding: 12px}
     .viewer-hint {display: none}
 }
+
+/* Carry the workbench's raised edges into the embedded scene browser. */
+.topbar { border-bottom: 3px solid var(--line) }
+.sidebar, .scene-area { box-shadow: 0 3px 0 #dad5c6, 0 8px 16px #53492c0c }
+.sidebar .search-button, .detail-panel .search-button { box-shadow: inset 0 2px 1px #fff3, 0 3px 0 #d3a538 }
+.sidebar .search-button:active, .detail-panel .search-button:active { transform: translateY(2px); box-shadow: none }
