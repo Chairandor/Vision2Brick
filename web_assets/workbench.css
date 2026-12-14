@@ -112,6 +112,8 @@ body::before {
   border: 1px solid #dbb345; box-shadow: inset 0 1px 1px #fff8, 0 3px 0 #d3a538;
 }
 .shell .stage-console .stage-controls { gap: 10px }
+#imageStageSettings { margin-top: 18px }
+#imageStageSettings > summary { cursor: pointer; color: var(--green); font-size: 14px; font-weight: 650 }
 .shell .stage-console .stage-controls .primary:not([data-stage-action="lego"],[data-run-stage="lego"]) {
   color: #28563f; border: 1px solid #aabfac; background: linear-gradient(#eff7eb, #e1efdd);
   box-shadow: inset 0 1px 1px white, 0 2px 0 #b4c6b4;

@@ -64,7 +64,7 @@
     try {
       const config = await request(`${apiRoot}/config`);
       configured = config.configured === true;
-      el('config').textContent = configured ? '点击生成后，照片会发给服务器配置的视觉模型。' : '服务端尚未配置视觉模型。可先用下方示例参数搭建。';
+      el('config').textContent = configured ? '点击生成后，照片会发给服务器配置的视觉模型。' : '';
     } catch (error) {
       configured = false;
       el('config').textContent = error.status === 503 ? error.message : '无法读取视觉模型配置，请检查服务连接。';

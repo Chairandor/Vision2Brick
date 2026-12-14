@@ -1719,12 +1719,15 @@ label{display:block;font-size:13px;font-weight:700;margin:13px 0 6px}input[type=
   <div id="badge" class="badge">就绪</div>
 </header>
 <div class="grid"><section class="panel stage-console"><h2>输入与运行设置</h2>
+__IMAGE_EXAMPLE_BUTTON__
 <label for="imagePath">输入图片</label>
 <div class="fileline"><input id="imagePath" type="text" value="__DEFAULT_IMAGE__" placeholder="上传图片，或填写服务器上的绝对路径"><button type="button" onclick="document.getElementById('file').click()">上传图片</button></div>
 <input id="file" type="file" accept=".png,.jpg,.jpeg,.webp" hidden onchange="uploadFile(this)">
 <div id="inputUploadPreview" class="upload-preview" hidden><img id="inputPreview" alt="上传的输入图片"><span id="uploadStatus"></span></div>
 <label for="outputDir">成果主文件夹（新任务可留空）</label>
 <div class="fileline"><input id="outputDir" type="text" placeholder="填写成果主文件夹路径" onkeydown="if(event.key==='Enter')loadExistingRun()"><button type="button" onclick="loadExistingRun()">打开成果</button></div>
+<details id="imageStageSettings" open>
+<summary>重新运行阶段</summary>
 <div class="stage-controls" role="group" aria-label="阶段操作">
   <button class="primary" type="button" data-stage-action="foreground">抠图</button>
   <div class="fileline version-row" data-version-for="input/foreground.png"><select aria-label="抠图历史版本" disabled><option>暂无历史版本</option></select><button type="button" disabled>加载版本</button></div>
@@ -1757,6 +1760,7 @@ label{display:block;font-size:13px;font-weight:700;margin:13px 0 6px}input[type=
   </div>
   <button class="primary" type="button" data-stage-action="lego">生成 LEGO</button>
 </div>
+</details>
 <div class="stop-actions"><button id="stageStopButton" class="danger" type="button" onclick="stopRun()" disabled>停止当前任务</button></div>
 </section>
 <section class="panel"><div class="steps" id="steps"><div class="step">输入</div><div class="step">Hunyuan 几何</div><div class="step">UniTEX 六视图</div><div class="step">贴图与校正</div><div class="step">LEGO</div></div>
@@ -1813,6 +1817,7 @@ async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'
 function showInputPreview(url,text){$('inputPreview').src=url;$('uploadStatus').textContent=text;$('inputUploadPreview').hidden=false}
 async function uploadFile(input){const f=input.files[0];if(!f)return;try{showInputPreview(URL.createObjectURL(f),'正在上传 '+f.name+'…');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('无法读取所选图片'));reader.readAsDataURL(f)});const d=await api('/api/upload',{name:f.name,data});$('imagePath').value=d.path;$('outputDir').value=d.output_dir;showInputPreview(d.url,'已上传 '+f.name+'，可以开始运行');formInitialized=true;artifactSignature=null;refresh()}catch(e){$('uploadStatus').textContent='上传失败：'+e.message;alert('图片上传失败：'+e.message)}finally{input.value=''}}
 let consoleStatus={};
+let completedRun='';
 const versionRows=document.querySelectorAll('[data-version-for]');
 function versionRowState(row, busy){
   const select=row.querySelector('select');
@@ -1858,6 +1863,22 @@ function renderConsole(d){
   const input=$('imagePath').value.trim();
   const change=input&&input!==d.display_image;
   const busy=d.running||d.ai_editor?.running||d.read_only_run;
+  const complete=!busy&&!change&&d.pipeline_state?.stage==='complete'&&d.artifact_groups?.some(
+    group=>!group.stale&&group.relative.endsWith('/model.mpd')
+  );
+  const settings=$('imageStageSettings');
+  settings.firstElementChild.textContent=complete?'重新运行阶段':'阶段设置';
+  if(complete){
+    $('badge').textContent='流程已完成';
+    if(completedRun!==d.run_dir){
+      completedRun=d.run_dir;
+      settings.open=false;
+      if(d.pipeline_state.target_studs) $('studs').value=d.pipeline_state.target_studs;
+    }
+  }else{
+    completedRun='';
+    settings.open=true;
+  }
   renderStageVersions(d,busy);
   renderLegoModelChoices(d);
   document.querySelectorAll('[data-stage-action]').forEach(button=>{
@@ -1887,7 +1908,12 @@ async function runStage(button){
 document.querySelectorAll('[data-stage-action]').forEach(button=>button.addEventListener('click',()=>runStage(button)));
 $('imagePath').addEventListener('input',()=>renderConsole(consoleStatus));
 $('legoSource').addEventListener('change',()=>renderConsole(consoleStatus));
-async function loadExistingRun(){try{await api('/api/load-run',{run_dir:$('outputDir').value});formInitialized=false;pendingChoice=null;artifactSignature=null;refresh()}catch(e){alert(e.message)}}
+async function loadExistingRun(runDir=$('outputDir').value){try{await api('/api/load-run',{run_dir:runDir});formInitialized=false;pendingChoice=null;artifactSignature=null;await refresh()}catch(e){alert(e.message)}}
+$('imageExample')?.addEventListener('click', async event => {
+  const button=event.currentTarget;
+  button.disabled=true;
+  try{await loadExistingRun(button.dataset.runDir)}finally{button.disabled=false}
+});
 async function stopRun(){try{await api('/api/stop',{})}catch(e){alert(e.message)}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function stageIndex(state,arts){const s=state.stage||'';if(s==='complete'||s==='lego_preview'||s==='lego_unbuildable')return 5;if(s==='oriented_review')return 4;if(s==='foreground_review')return 0;if(s==='geometry_review')return 1;if(s==='unitex_review')return 2;if(arts.some(a=>a.relative==='oriented/mesh_upright.glb'||a.relative==='unitex/textured_mesh.glb'))return 4;if(arts.some(a=>a.relative.includes('hunyuan/')))return 1;return 0}
@@ -2195,8 +2221,15 @@ class Handler(BaseHTTPRequestHandler):
                     assistant_hint = "使用阶段助手前，请配置 API 地址和密钥。"
                 elif not ui_agent_jobs.image_relay_available():
                     assistant_hint = "当前可看图分析；需要自动改图时请先配置图像编辑模型。"
+            image_example = os.environ.get("PIPELINE_UI_IMAGE_EXAMPLE")
+            example_button = (
+                '<button id="imageExample" type="button" data-run-dir="'
+                + html.escape(image_example, quote=True) + '">载入小鸡示例</button>'
+                if image_example else ""
+            )
             body = (
                 HTML.replace("__DEFAULT_IMAGE__", html.escape(str(DEFAULT_IMAGE), quote=True))
+                .replace("__IMAGE_EXAMPLE_BUTTON__", example_button)
                 .replace("__ASSISTANT_DEFAULT__", html.escape(next(iter(models.values()))))
                 .replace("__ASSISTANT_HINT__", assistant_hint)
                 .replace("__ASSISTANT_MODELS__", model_buttons)
@@ -2757,7 +2790,10 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument('--mode', choices=['image', '3d', 'scene', 'ar', 'architecture'], help='初始工作台标签')
     parser.add_argument("--run-dir", type=Path, help="载入已有运行目录，仅用于显示产物")
+    parser.add_argument("--image-example", type=Path, help="图片工作台的可选示例成果目录")
     args = parser.parse_args()
+    if args.image_example is not None:
+        os.environ["PIPELINE_UI_IMAGE_EXAMPLE"] = str(args.image_example.resolve())
     if args.mode:
         os.environ['PIPELINE_UI_DEFAULT_MODE'] = args.mode
     if args.run_dir is not None:
