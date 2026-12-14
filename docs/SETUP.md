@@ -7,8 +7,8 @@
 本机准备 Git、Windows OpenSSH（`ssh` / `scp`）、Python 3.11 和 uv。可把项目克隆到任意目录：
 
 ```powershell
-git clone https://github.com/Chairandor/2D_3D_Lego.git
-cd 2D_3D_Lego
+git clone https://github.com/Chairandor/Vision2Brick.git
+cd Vision2Brick
 python scripts/fetch_upstreams.py
 ```
 
