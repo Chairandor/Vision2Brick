@@ -2042,7 +2042,8 @@ refresh();setInterval(()=>{if(!polling)refresh()},5000);
 THREE_D_HTML = (STATIC_ROOT / "three-pipeline.html").read_text(encoding="utf-8")
 HTML = HTML.replace('<body>', '<body data-default-mode="__DEFAULT_MODE__">', 1)
 HTML = HTML.replace('<div class="grid"><section class="panel stage-console">',
-    '<div class="mode-switch"><button id="mode2dButton" type="button">图片 → 3D → LEGO</button><button id="mode3dButton" type="button">3D 文件 → LEGO</button></div>'
+    '<div class="mode-switch"><a class="home-link" href="/">← 首页</a>'
+    '<button id="mode2dButton" type="button">图片 → 3D → LEGO</button><button id="mode3dButton" type="button">3D 文件 → LEGO</button></div>'
     + THREE_D_HTML + '<div id="imageWorkflow" class="grid"><section class="panel stage-console">', 1)
 HTML = HTML.replace('</body></html>', '<script type="module" src="/static/three-pipeline.js"></script></body></html>', 1)
 HTML = HTML.replace('<button id="mode3dButton" type="button">3D 文件 → LEGO</button>',
@@ -2162,7 +2163,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_error(HTTPStatus.NOT_FOUND)
             except (ValueError, OSError) as exc:
                 self.send_json({"error": str(exc)}, status=400)
-        elif parsed.path == "/":
+        elif parsed.path == "/" and parsed.query:
             mode = os.environ.get('PIPELINE_UI_DEFAULT_MODE', 'image')
             if mode not in {'image', '3d', 'scene', 'ar', 'architecture'}:
                 mode = 'image'
@@ -2192,9 +2193,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-        elif parsed.path in {"/compare", "/lego"}:
-            path = STATIC_ROOT / ("comparison.html" if parsed.path == "/compare" else "lego-detail.html")
-            body = path.read_bytes()
+        elif parsed.path in {"/", "/compare", "/lego"}:
+            pages = {"/": "home.html", "/compare": "comparison.html", "/lego": "lego-detail.html"}
+            body = (STATIC_ROOT / pages[parsed.path]).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -2752,10 +2753,10 @@ def main() -> None:
     with mount(sys.modules[__name__]) as handler:
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
             url = f"http://127.0.0.1:{server.server_port}"
-            if args.mode == 'architecture':
-                url += '/?mode=architecture'
-            elif args.mode:
+            if args.mode:
                 url += '?mode=' + args.mode
+            elif args.run_dir is not None:
+                url += '?mode=image'
             print(f"Pipeline UI: {url}", flush=True)
             print("Press Ctrl+C to stop the local server.", flush=True)
             if not args.no_browser:

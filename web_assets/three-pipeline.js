@@ -34,8 +34,7 @@ function setMode(mode) {
     localStorage.setItem('pipelineMode', mode);
     const url = new URL(location.href);
     if (url.hash === '#architecture') url.hash = '';
-    if (mode === 'architecture') url.searchParams.set('mode', mode);
-    else if (url.searchParams.get('mode') === 'architecture') url.searchParams.delete('mode');
+    url.searchParams.set('mode', mode);
     if (url.href !== location.href) history.replaceState(history.state, '', url);
     for (const [key, [panel, button]] of Object.entries(modes)) {
         $(panel).hidden = key !== mode;
