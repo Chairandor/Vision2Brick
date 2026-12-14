@@ -38,7 +38,7 @@ uv venv --python 3.11 .venv-hunyuan
 
 ```powershell
 uv pip install --python .venv-hunyuan/Scripts/python.exe -r Hunyuan3D-2/requirements.txt
-uv pip install --python .venv-hunyuan/Scripts/python.exe "diffusers==0.33.1" "transformers==4.42.3" scipy Pillow opencv-python-headless
+uv pip install --python .venv-hunyuan/Scripts/python.exe "diffusers==0.33.1" "transformers==4.42.3" scipy Pillow opencv-python-headless numba
 .\.venv-hunyuan\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 

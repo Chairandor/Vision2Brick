@@ -326,6 +326,7 @@ def add_candidate(
     *,
     origin: str = "upload",
     adopt: bool = False,
+    expected_original: Path | None = None,
 ) -> dict[str, object]:
     if origin not in {"upload", "assistant"}:
         raise ValueError("无效的修改版来源")
@@ -334,7 +335,13 @@ def add_candidate(
         raise ValueError(f"修改版必须是 {suffix} 文件")
     if not content:
         raise ValueError("修改版文件为空")
+    def selection(state: dict) -> tuple:
+        return state["pairs"].get(relative), state.get("selected_versions", {}).get(relative)
+
+    previous_selection = selection(load_state(run_dir)) if expected_original is not None else None
     original = available_artifact(run_dir, relative, root, adopted=True)
+    if expected_original is not None and original != expected_original:
+        raise ValueError("当前版本已改变，请重新提交修改")
     six_view_lock = None
     if relative == "unitex/mv_rgb.png":
         from workbench.web.ui_six_view import constrain_candidate
@@ -354,6 +361,9 @@ def add_candidate(
     if six_view_lock is not None:
         record["six_view_lock"] = six_view_lock
     def apply(state):
+        if expected_original is not None and selection(state) != previous_selection:
+            target.unlink(missing_ok=True)
+            raise ValueError("当前版本已改变，请重新提交修改")
         remember_pair(state, relative, record)
         if adopt and stage_for(relative) in {"input", "geometry", "texture"}:
             owner = Path(six_view_lock["source_run_dir"]) if six_view_lock else run_dir

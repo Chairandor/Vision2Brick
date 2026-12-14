@@ -339,13 +339,13 @@ def artifact_groups(
             groups.append({"relative": relative, "stage": "", "original": latest or previous,
                            "candidate": None, "choice": None, "stale": False})
             continue
-        if latest and latest.get("lego_validation"):
+        record = ui_revisions.selected_pair(run_dir, relative, scope, read_only=folder is not None, old_folder=old_folder)
+        if latest and latest.get("lego_validation") and (latest["lego_validation"] == "pending" or not record):
             # The draft and the validated model occupy the same card, even
             # if this run is an adopted image/texture branch.
             groups.append({"relative": relative, "stage": "lego", "original": latest,
                            "candidate": None, "choice": None, "stale": False})
             continue
-        record = ui_revisions.selected_pair(run_dir, relative, scope, read_only=folder is not None, old_folder=old_folder)
         # Accepted inputs are copied into a branch at runtime. The local copy
         # is the selected version, not another pending candidate.
         accepted_branch_input = (
@@ -380,8 +380,9 @@ def artifact_groups(
             assert template is not None
             def version_item(path_text: str) -> dict[str, object]:
                 item = artifact_version(template, Path(path_text))
-                item.pop("comparison", None)
-                item.pop("comparison_url", None)
+                if item["url"] != template.get("url"):
+                    for key in ("comparison", "comparison_url", "lego_validation", "brick_count", "floating", "components"):
+                        item.pop(key, None)
                 return item
             groups.append({
                 "relative": relative, "stage": ui_revisions.stage_for(relative),
@@ -1923,6 +1924,7 @@ function verificationForDetail(status){
   const group=status.artifact_groups?.find(item=>item.relative===target.relative);
   const asset=group?.original;
   if(!asset?.lego_validation) return {};
+  if(group.candidate&&target.path===artifactPath(group.candidate)) return {};
   const model_id=asset.lego_model_id||'';
   const running=status.running&&status.verifying_studs===asset.studs&&(status.verifying_model_id||'')===model_id;
   const state=asset.lego_validation;
@@ -2677,7 +2679,15 @@ class Handler(BaseHTTPRequestHandler):
         with CONTROLLER.lock:
             if CONTROLLER.worker_active:
                 raise RuntimeError("流水线正在运行，请在当前阶段结束后修改")
-        return ASSISTANT_JOBS.submit(run_dir, tool, args)
+            input_image = CONTROLLER.image if run_dir == CONTROLLER.run_dir else None
+        if tool != "recolor_lego":
+            return ASSISTANT_JOBS.submit(run_dir, tool, args)
+        source, _ = display_form_values(run_dir, None)
+        reference = Path(source).resolve() if source else None
+        if (reference is None or reference.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+                or not (within_root(reference) or input_image and reference == input_image.resolve())):
+            reference = None
+        return ASSISTANT_JOBS.submit(run_dir, tool, args, reference=reference)
 
     def handle_model_edit(self, action: str, data: dict) -> None:
         origin = self.headers.get("Origin")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import math
@@ -24,6 +25,7 @@ import workbench.agents.assistant_relay as assistant_relay
 import workbench.web.ui_revisions as ui_revisions
 import workbench.agents.proxe_integration as proxe
 import workbench.web.ui_six_view as ui_six_view
+from workbench.lego.staged_lego import read_preview
 
 
 CHAT_TOOLS = [
@@ -55,6 +57,18 @@ CHAT_TOOLS = [
                     "special_parts": {"type": "boolean", "description": "尝试启用斜坡、光面砖和 SNOT 饰面；不保证一定增加"},
                     "part_id": {"type": "string", "description": "扩展零件支持时用户指定的 LDraw 零件号"},
                 }, "required": ["skill"], "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function", "function": {
+            "name": "recolor_lego",
+            "description": "对照本次运行的原始图片，定位并修正已有 LEGO 模型表面的局部杂色。只生成待确认的换色候选。适用于用户明确要求修复杂色、错色或孤立色块。",
+            "parameters": {
+                "type": "object", "properties": {
+                    "instruction": {"type": "string", "description": "用户要求修复的颜色问题和指定部位"},
+                    "studs": {"type": "integer", "description": "用户明确指定的 Stud 宽度，未指定时省略"},
+                }, "required": ["instruction"], "additionalProperties": False,
             },
         },
     },
@@ -294,19 +308,26 @@ class AgentJobManager:
         with self.lock:
             return dict(self.current) if self.current else None
 
-    def submit(self, run_dir: Path, tool: str, args: dict[str, object]) -> dict[str, object]:
+    def submit(
+        self, run_dir: Path, tool: str, args: dict[str, object], *, reference: Path | None = None,
+    ) -> dict[str, object]:
         run_dir = run_dir.resolve()
         if not run_dir.is_dir() or not run_dir.is_relative_to(self.root):
             raise ValueError("请先打开项目内一个有效的运行目录")
-        if tool not in {"edit_stage_image", "run_lego_skill"}:
+        allowed = {
+            "edit_stage_image": {"target", "instruction"},
+            "run_lego_skill": {"skill", "quality", "studs", "special_parts", "part_id"},
+            "recolor_lego": {"instruction", "studs"},
+        }.get(tool)
+        if allowed is None:
             raise ValueError("助手请求了未开放的操作")
         if not isinstance(args, dict):
             raise ValueError("操作参数格式无效")
-        allowed = {"target", "instruction"} if tool == "edit_stage_image" else {
-            "skill", "quality", "studs", "special_parts", "part_id"
-        }
         if set(args) - allowed:
             raise ValueError("操作包含未开放的参数")
+        if "studs" in args and (type(args["studs"]) is not int or not 8 <= args["studs"] <= 128):
+            raise ValueError("Stud 宽度必须为 8–128 的整数")
+        job_args = dict(args)
         if tool == "edit_stage_image":
             if args.get("target") not in {"input/foreground.png", "unitex/mv_rgb.png"}:
                 raise ValueError("此图片阶段暂不支持自动编辑")
@@ -318,6 +339,21 @@ class AgentJobManager:
                 raise ValueError("选定的图片尚未生成")
             if relative == "unitex/mv_rgb.png":
                 ui_six_view.resolve_reference(run_dir, self.root)
+        elif tool == "recolor_lego":
+            instruction = args.get("instruction")
+            if not isinstance(instruction, str) or not 1 <= len(instruction.strip()) <= 8000:
+                raise ValueError("请说明要修复的 LEGO 颜色问题")
+            model = self._lego_model(run_dir, args.get("studs"), recolor=True)
+            if model is None:
+                raise ValueError("请先生成要换色的 LEGO 模型。排砖预览需先在「验证并修复」中生成正式模型")
+            if reference is None:
+                main = ui_revisions.root_run_dir(run_dir, self.root)
+                fallback = (main / "input" / "foreground.png").resolve()
+                if fallback.is_relative_to(main.resolve()) and fallback.is_file():
+                    reference = fallback
+            if reference is None or not reference.is_file():
+                raise ValueError("找不到本次运行的原始参考图，无法对照定位杂色")
+            job_args.update(model=model, reference=reference)
         else:
             if args.get("skill") not in {
                 "prepare-lego-input", "legolize-model", "optimize-lego-build",
@@ -327,8 +363,6 @@ class AgentJobManager:
                 raise ValueError("此 Legolization skill 暂未接入")
             if args.get("quality", "fast") not in {"fast", "balanced"}:
                 raise ValueError("只开放 fast/balanced；更长的 exhaustive 需另行确认")
-            if "studs" in args and (type(args["studs"]) is not int or not 8 <= args["studs"] <= 128):
-                raise ValueError("Stud 宽度必须为 8–128 的整数")
             if "special_parts" in args and type(args["special_parts"]) is not bool:
                 raise ValueError("异形件选项必须是布尔值")
             if args["skill"] == "extend-lego-part-support" and not re.fullmatch(r"[A-Za-z0-9_-]{2,30}", str(args.get("part_id", ""))):
@@ -341,7 +375,7 @@ class AgentJobManager:
                 "id": ident, "state": "queued", "tool": tool, "run_dir": str(run_dir),
                 "summary": "等待启动", "result_path": "", "relative": "", "exit_code": None,
             }
-        threading.Thread(target=self._worker, args=(ident, run_dir, tool, dict(args)), daemon=True).start()
+        threading.Thread(target=self._worker, args=(ident, run_dir, tool, job_args), daemon=True).start()
         return self.status() or {}
 
     def _selected_path(self, run_dir: Path, relative: str) -> Path:
@@ -379,10 +413,42 @@ class AgentJobManager:
                 )
                 self._set(ident, state="complete", summary="图片修改版已生成，请在卡片上比较并选择",
                           result_path=result["candidate"], relative=relative)
+            elif tool == "recolor_lego":
+                self._run_recolor(ident, run_dir, *args["model"], args["reference"], str(args["instruction"]))
             else:
                 self._run_lego(ident, run_dir, args)
         except Exception as exc:  # noqa: BLE001
             self._set(ident, state="error", summary=str(exc))
+
+    def _run_recolor(
+        self, ident: str, run_dir: Path, source: Path, relative: str, reference: Path, instruction: str,
+    ) -> None:
+        try:
+            from workbench.lego.recolor import review_recolor
+        except ModuleNotFoundError as exc:
+            if exc.name not in {"numba", "numpy", "trimesh"}:
+                raise
+            raise RuntimeError(f"局部换色缺少依赖 {exc.name}，请在启动 UI 的 Python 环境中安装") from exc
+        self._set(ident, summary="正在对照参考图检查 LEGO 局部杂色")
+        job_dir = run_dir / "ui_assistant" / "jobs" / ident
+        report = review_recolor(source, reference, self.ldraw_dir, job_dir, instruction=instruction)
+        changes = report["changes"]
+        if not changes:
+            self._set(ident, state="complete", summary="没有找到能确认的局部错色，保留当前模型",
+                      result_path=str(job_dir / "report.json"), exit_code=0)
+            return
+        candidate = (job_dir / "candidate.mpd").read_bytes()
+        with self.lock:
+            if ident in self.cancelled:
+                return
+            current = ui_revisions.available_artifact(run_dir, relative, self.root, adopted=True)
+            if current != source or hashlib.sha256(current.read_bytes()).hexdigest() != report["source_sha256"]:
+                raise ValueError("当前 LEGO 版本已改变，请重新提交换色")
+            result = ui_revisions.add_candidate(run_dir, relative, "recolor.mpd", candidate, self.root,
+                                                origin="assistant", expected_original=source)
+            assert self.current and self.current["id"] == ident
+            self.current.update(state="complete", summary=f"已修正 {len(changes)} 块积木的颜色，请在卡片上比较并选择",
+                                result_path=result["candidate"], relative=relative, exit_code=0)
 
     def _run_lego(self, ident: str, run_dir: Path, args: dict[str, object]) -> None:
         python = self.lego_cli.with_name("python.exe" if os.name == "nt" else "python")
@@ -503,16 +569,29 @@ class AgentJobManager:
 
         ui_run_state.mark_changed(run_dir, self.root)
 
-    def _lego_model(self, run_dir: Path, studs: object) -> tuple[Path, str] | None:
-        parent = ui_revisions.branch_parent(run_dir, self.root)
-        roots = (run_dir, parent) if parent else (run_dir,)
+    def _lego_model(self, run_dir: Path, studs: object, *, recolor: bool = False) -> tuple[Path, str] | None:
+        roots: list[Path] = []
+        directory: Path | None = run_dir
+        while directory is not None and directory not in roots:
+            roots.append(directory)
+            directory = ui_revisions.branch_parent(directory, self.root)
         relatives: set[str] = set()
+        pending: set[str] = set()
+        seen_folders: set[str] = set()
         for directory in roots:
-            assert directory is not None
-            for path in directory.glob("lego-*/model.mpd"):
-                match = re.fullmatch(r"lego-(\d+)", path.parent.name)
+            for folder in directory.glob("lego-*"):
+                match = re.fullmatch(r"lego-(\d+)", folder.name)
                 if match and (studs is None or int(match.group(1)) == studs):
-                    relatives.add(path.relative_to(directory).as_posix())
+                    relative = f"{folder.name}/model.mpd"
+                    if relative in seen_folders:
+                        continue
+                    state = read_preview(folder) if recolor else None
+                    if state and state["state"] == "pending":
+                        pending.add(relative)
+                        seen_folders.add(relative)
+                    elif (folder / "model.mpd").is_file():
+                        relatives.add(relative)
+                        seen_folders.add(relative)
             for path in directory.glob("ui_assistant/jobs/*/bundle/model/model.mpd"):
                 request = path.parents[2] / "request.json"
                 try:
@@ -524,11 +603,14 @@ class AgentJobManager:
                     continue
                 if studs is None or metadata.get("studs") == studs:
                     relatives.add(path.relative_to(directory).as_posix())
-        if len(relatives) > 1:
+        if len(relatives) + len(pending) > 1:
             raise ValueError("匹配到多个 LEGO 模型，请先明确目标；助手不会擅自挑选一版")
+        if pending:
+            raise ValueError("该 LEGO 模型仍是排砖预览。请先在「验证并修复」中生成正式模型")
         for relative in relatives:
-            path = self._selected_path(run_dir, relative)
-            if path.is_file():
+            path = (ui_revisions.available_artifact(run_dir, relative, self.root, adopted=True)
+                    if recolor else self._selected_path(run_dir, relative))
+            if path.is_file() and path.resolve().is_relative_to(self.root):
                 return path, relative
         return None
 
