@@ -38,7 +38,7 @@ uv venv --python 3.11 .venv-hunyuan
 
 ```powershell
 uv pip install --python .venv-hunyuan/Scripts/python.exe -r Hunyuan3D-2/requirements.txt
-uv pip install --python .venv-hunyuan/Scripts/python.exe "diffusers==0.33.1" "transformers==4.42.3" scipy Pillow opencv-python-headless
+uv pip install --python .venv-hunyuan/Scripts/python.exe "diffusers==0.33.1" "transformers==4.42.3" scipy Pillow opencv-python-headless numba
 .\.venv-hunyuan\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
@@ -111,6 +111,8 @@ notepad config/local.json
 ```
 
 配置中 `renderer` 改为本机安装的 `LeoCAD.exe`，`ldraw_dir` 默认 `../LDrawLibrary/ldraw`，`output_root` 默认 `../runs/lego-instructions`。相对路径以 `instructions_workbench` 为基准，UI 的说明书输出目录必须在项目内。已有 `config/local.json` 请保留，不要用模板覆盖。
+
+如果切换了工作台目录，可以在说明书的 `config/local.json` 中把旧的说明书输出目录加入 `reuse_roots`。打开 LEGO 说明书时，工作台会按模型文件指纹复用旧目录中已完成的说明书，并将 PDF 和步骤图保存到当前工作台的缓存。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Run.ps1 -Mode check

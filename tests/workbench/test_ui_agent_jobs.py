@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from PIL import Image
@@ -14,7 +17,7 @@ import workbench.agents.assistant_relay as assistant_relay
 import workbench.agents.ui_agent_jobs as ui_agent_jobs
 import workbench.agents.ui_assistant as ui_assistant
 import workbench.web.ui_revisions as ui_revisions
-from workbench.web.pipeline_ui import ROOT
+from workbench.web.pipeline_ui import ROOT, artifact_groups
 from test_ui_six_view import write_six_view, sheet_bytes
 
 
@@ -171,6 +174,57 @@ class AssistantTests(unittest.TestCase):
             with Image.open(result["candidate"]) as candidate:
                 self.assertEqual(candidate.size, (96, 64))
             self.assertIsNone(ui_revisions.selected_pair(run, "unitex/mv_rgb.png", root)["choice"])
+
+    def test_recolor_command_creates_pair_for_verified_card(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
+            run = Path(temporary).resolve()
+            relative = "lego-8/model.mpd"
+            model = run / relative
+            model.parent.mkdir()
+            original = b"1 4 0 0 0 1 0 0 0 1 0 0 0 1 3005.dat\n"
+            changed = original.replace(b"1 4 ", b"1 14 ", 1)
+            model.write_bytes(original)
+            (model.parent / ".preview-state.json").write_text(json.dumps({
+                "version": 1, "token": "0" * 32, "state": "verified", "brick_count": 1,
+            }), encoding="utf-8")
+            reference = run / "input" / "foreground.png"
+            reference.parent.mkdir()
+            Image.new("RGB", (32, 32), "yellow").save(reference)
+            manager = ui_agent_jobs.AgentJobManager(ROOT, ROOT / "legolization.exe", ROOT, ROOT)
+            answer = {"tool_calls": [{"function": {"name": "recolor_lego", "arguments": json.dumps({
+                "instruction": "修复局部杂色", "studs": 8,
+            })}}]}
+
+            def review(path, image, library, out, *, instruction):
+                self.assertEqual((path, image, instruction), (model, reference, "修复局部杂色"))
+                out.mkdir(parents=True)
+                (out / "candidate.mpd").write_bytes(changed)
+                return {"source_sha256": hashlib.sha256(original).hexdigest(), "changes": [{"piece": 1}]}
+
+            def run_inline(*, target, args, daemon):
+                return SimpleNamespace(start=lambda: target(*args))
+
+            with (
+                mock.patch.object(ui_assistant, "relay_model", return_value="gpt-test"),
+                mock.patch.object(ui_assistant, "_relay", return_value=answer) as relay,
+                mock.patch.dict(sys.modules, {"workbench.lego.recolor": SimpleNamespace(review_recolor=review)}),
+                mock.patch.object(ui_agent_jobs.threading, "Thread", side_effect=run_inline),
+            ):
+                result = ui_assistant.chat(
+                    run_dir=run, mode="stage", value="lego", message="帮我修掉 8 studs 的杂色",
+                    history=[], dispatch=lambda name, args: manager.submit(run, name, args),
+                )
+            self.assertIn("recolor_lego", [tool["function"]["name"] for tool in relay.call_args.args[2]])
+            self.assertEqual(result["job"]["state"], "complete", result["job"])
+            group = next(item for item in artifact_groups(run) if item["relative"] == relative)
+            self.assertIsNone(group["choice"])
+            self.assertEqual(group["original"]["lego_validation"], "verified")
+            self.assertNotIn("lego_validation", group["candidate"])
+            candidate = Path(result["job"]["result_path"])
+            self.assertEqual(candidate.read_bytes(), changed)
+            ui_revisions.choose(run, relative, "candidate", ROOT)
+            self.assertEqual(ui_revisions.available_artifact(run, relative, ROOT, adopted=True), candidate)
+            self.assertEqual(model.read_bytes(), original)
 
     def test_new_lego_job_stays_in_isolated_path_and_can_be_analyzed(self) -> None:
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:

@@ -6,11 +6,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -60,21 +63,25 @@ def part_name(key: str) -> str:
     return key
 
 
-def read_booklet(result_path: Path, source_hash: str, root: Path) -> dict | None:
+def read_booklet(
+    result_path: Path, source_hash: str, root: Path, *, asset_url: Callable[[Path], str] = file_url,
+) -> dict | None:
     """Require a complete booklet for these exact source bytes, never a nearby MPD."""
     try:
-        row = _read(result_path)
+        row = _read(_inside_file(result_path, root))
         if row.get("input_sha256") != source_hash or not row.get("booklet_complete"):
             return None
         run = result_path.parent
-        if _read(run / "run_identity.json").get("source_sha256") != source_hash:
+        if _read(_inside_file(run / "run_identity.json", root)).get("source_sha256") != source_hash:
             return None
         pdf = _inside_file(row["files"]["pdf"], root)
         book = pdf.parent
-        plan, bom = _read(run / "plan.json"), _read(run / "bom.json")
+        plan = _read(_inside_file(run / "plan.json", root))
+        bom = _read(_inside_file(run / "bom.json", root))
         if not plan["steps"] or len(plan["steps"]) != len(bom["steps"]):
             return None
-        summary = _read(run / "stability_summary.json") if (run / "stability_summary.json").is_file() else {}
+        summary_path = run / "stability_summary.json"
+        summary = _read(_inside_file(summary_path, root)) if summary_path.is_file() else {}
         verified = {item["index"]: item["stable"] for item in summary.get("steps", [])}
         risks = set(summary.get("static_risk_steps", []))
         steps = []
@@ -94,16 +101,16 @@ def read_booklet(result_path: Path, source_hash: str, root: Path) -> dict | None
                     "name": part_name(str(part["part_key"])), "number": number,
                     "colour": COLOURS.get(part["colour_name"], part["colour_name"].replace("_", " ")),
                     "colour_code": part["colour_code"], "quantity": part["quantity"],
-                    "image_url": file_url(thumbnail),
+                    "image_url": asset_url(thumbnail),
                 })
             opposite = book / "details" / f"step_{index:04d}_opposite.png"
-            alternate = file_url(_inside_file(opposite, root)) if opposite.is_file() else None
+            alternate = asset_url(_inside_file(opposite, root)) if opposite.is_file() else None
             warning = "本步静力检查未通过，拼搭时需要支撑。" if index in risks or verified.get(index) is False else ""
             if step.get("insertion_fragile"):
                 warning += " 本步存在插入受力风险，请支撑连接处。"
             role = "装入已完成的子组件" if step.get("attaches") else "单独构建子组件" if step.get("submodel") else "主模型"
             steps.append({
-                "index": index, "image_url": file_url(image), "alternate_url": alternate,
+                "index": index, "image_url": asset_url(image), "alternate_url": alternate,
                 "parts": parts, "quantity": taken["brick_count"], "role": role,
                 "attaches": step.get("attaches"), "submodel": step.get("submodel"),
                 "rotate": bool(step.get("rotstep")), "warning": warning,
@@ -111,12 +118,55 @@ def read_booklet(result_path: Path, source_hash: str, root: Path) -> dict | None
         if sum(s["quantity"] for s in steps) != bom["brick_count"]:
             return None
         report = (run / "stability_report.html").resolve()
-        report_url = file_url(report) if report.is_relative_to(root.resolve()) and report.is_file() else None
-        return {"source_sha256": source_hash, "steps": steps, "pdf_url": file_url(pdf),
+        report_url = asset_url(report) if report.is_relative_to(root.resolve()) and report.is_file() else None
+        return {"source_sha256": source_hash, "steps": steps, "pdf_url": asset_url(pdf),
                 "stability": summary.get("status", row.get("stability_status", "PENDING")),
                 "stability_report_url": report_url}
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def booklet_records(directory: Path, source_hash: str) -> list[Path]:
+    pattern = f"instructions_first_{source_hash[:12]}_*/workflow_result.json"
+    return sorted(directory.glob(pattern), key=lambda path: path.stat().st_mtime_ns, reverse=True)
+
+
+def reuse_booklet(record: Path, source_hash: str, target: Path, root: Path) -> dict | None:
+    """Import only the display assets of a validated, exact-model booklet."""
+    source = record.parent.resolve()
+    assets: set[Path] = set()
+
+    def collect(path: Path) -> str:
+        assets.add(path)
+        return path.relative_to(source).as_posix()
+
+    booklet = read_booklet(record, source_hash, source, asset_url=collect)
+    if booklet is None:
+        return None
+    for name in ("run_identity.json", "plan.json", "bom.json", "stability_summary.json"):
+        path = source / name
+        if path.is_file():
+            assets.add(_inside_file(path, source))
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".import-", dir=target.parent) as temporary:
+        staged = Path(temporary) / "booklet"
+        for path in assets:
+            destination = staged / path.relative_to(source)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, destination)
+        result = {
+            "input_sha256": source_hash, "booklet_complete": True,
+            "stability_status": booklet["stability"],
+            "files": {"pdf": str(target / booklet["pdf_url"])},
+        }
+        (staged / record.name).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        try:
+            staged.rename(target)
+        except OSError:
+            if not target.is_dir():
+                raise
+    return read_booklet(target / record.name, source_hash, root)
 
 
 class InstructionService:
@@ -125,6 +175,7 @@ class InstructionService:
         self.workbench = self.root / "instructions_workbench"
         self.lock = threading.Lock()
         self.serial = threading.Lock()
+        self.reuse_lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
 
     def python_executable(self) -> Path:
@@ -145,11 +196,37 @@ class InstructionService:
         return output
 
     def cached(self, source_hash: str) -> dict | None:
-        paths = self.output_root().glob(f"instructions_first_{source_hash[:12]}_*/workflow_result.json")
-        for path in sorted(paths, key=lambda p: p.stat().st_mtime_ns, reverse=True):
-            result = read_booklet(path, source_hash, self.root)
-            if result is not None:
-                return result
+        output = self.output_root()
+        reused = (output / "reused-booklets").resolve()
+        if not reused.is_relative_to(output):
+            raise ValueError("复用的说明书缓存必须保存在配置的输出目录内")
+        for directory in (output, reused):
+            for path in booklet_records(directory, source_hash):
+                result = read_booklet(path, source_hash, self.root)
+                if result is not None:
+                    return result
+        config = self.workbench / "config/local.json"
+        roots = _read(config).get("reuse_roots", []) if config.is_file() else []
+        with self.reuse_lock:
+            for value in roots:
+                cache = (self.workbench / Path(value).expanduser()).resolve()
+                if cache in (output, reused):
+                    continue
+                for path in booklet_records(cache, source_hash):
+                    if not path.resolve().is_relative_to(cache):
+                        continue
+                    # Separate caches may contain runs with the same name.
+                    location = hashlib.sha256(os.fsencode(cache)).hexdigest()[:12]
+                    target = reused / f"{path.parent.name}_{location}"
+                    try:
+                        if target.is_dir():
+                            result = read_booklet(target / path.name, source_hash, self.root)
+                        else:
+                            result = reuse_booklet(path, source_hash, target, self.root)
+                    except OSError:
+                        continue
+                    if result is not None:
+                        return result
         return None
 
     def status(self, model: Path) -> dict:

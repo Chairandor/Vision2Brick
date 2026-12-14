@@ -70,6 +70,39 @@ class InstructionTests(unittest.TestCase):
         self.model.write_text("0 revised model")
         self.assertEqual(self.service.status(self.model)["state"], "missing")
 
+    def test_reuses_exact_booklet_from_prior_workbench_without_generation(self):
+        with tempfile.TemporaryDirectory(dir=self.root.parent) as directory:
+            legacy = Path(directory)
+            result = fixture(legacy, self.model, attachment=True)
+            old_metadata = result.read_bytes()
+            old_pdf = result.parent / "booklet/instructions_cn.pdf"
+            save(self.service.workbench / "config/local.json", {
+                "output_root": "../runs/lego-instructions",
+                "reuse_roots": [str(legacy / "runs/lego-instructions")],
+            })
+            with patch.object(instructions.subprocess, "Popen", side_effect=AssertionError("must reuse booklet")):
+                state = self.service.start(self.model)
+            self.assertEqual(state["state"], "ready")
+            self.assertEqual(len(state["instructions"]["steps"]), 2)
+            self.assertEqual(state["instructions"]["stability"], "FAILED")
+            copy = next(self.service.output_root().glob("reused-booklets/*/booklet/instructions_cn.pdf"))
+            self.assertEqual(copy.read_bytes(), old_pdf.read_bytes())
+            self.assertEqual(result.read_bytes(), old_metadata)
+        self.assertEqual(self.service.status(self.model)["state"], "ready")
+        self.model.write_text("0 revised model")
+        self.assertEqual(self.service.status(self.model)["state"], "missing")
+
+    def test_does_not_reuse_partial_booklet_from_prior_workbench(self):
+        with tempfile.TemporaryDirectory(dir=self.root.parent) as directory:
+            legacy = Path(directory)
+            result = fixture(legacy, self.model)
+            (result.parent / "booklet/steps/step_0001.png").unlink()
+            save(self.service.workbench / "config/local.json", {
+                "reuse_roots": [str(legacy / "runs/lego-instructions")],
+            })
+            self.assertEqual(self.service.status(self.model)["state"], "missing")
+            self.assertFalse((self.service.output_root() / "reused-booklets").exists())
+
     def test_incomplete_booklet_is_not_ready(self):
         result = fixture(self.root, self.model)
         (result.parent / "booklet/steps/step_0001.png").unlink()
