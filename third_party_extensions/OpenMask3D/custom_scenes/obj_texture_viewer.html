@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob:;">
+<title>OBJ 贴图检查</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e9eef4;background:#111720;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}button,select{font:inherit}button,select{border:1px solid #3c4b5e;border-radius:7px;background:#243247;color:#f4f7fb;padding:8px 12px}button{cursor:pointer}button:hover{background:#31455e}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #85dfd0;outline-offset:3px}.bar{padding:15px 22px;border-bottom:1px solid #304054;display:flex;gap:18px;align-items:center;flex-wrap:wrap}.bar strong{font-size:19px}.bar span{color:#acb9ca;font-size:12px}.layout{display:grid;grid-template-columns:300px minmax(0,1fr);height:calc(100vh - 75px);min-height:550px}aside{padding:22px;border-right:1px solid #304054;overflow:auto}aside p{color:#b6c3d3;font-size:13px;margin:14px 0}aside button{display:block;width:100%;margin:10px 0}aside select{width:100%;margin-top:6px}label{display:block;margin:18px 0 9px;color:#cbd7e5;font-size:12px}.canvas{position:relative;min-width:0;background:#e4e8ee}.canvas canvas{display:block;width:100%;height:100%}.hint{position:absolute;bottom:14px;left:18px;font-size:12px;color:#36465a;background:#f6f8fad9;padding:7px 10px;border-radius:6px;pointer-events:none}.empty{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;color:#5c6c7f;font-size:19px;pointer-events:none}.status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#c0d1df;margin-top:18px;border-top:1px solid #304054;padding-top:15px}.warning{color:#ffce91}.textures img{max-width:100%;border:1px solid #3c4b5e;display:block;margin:6px 0}.textures a{font-size:12px;color:#90e4d5;overflow-wrap:anywhere}.error{color:#ffaaa4}input[hidden],[hidden]{display:none!important}.row{display:flex;gap:8px}.row button{width:50%}h2{font-size:13px;margin:20px 0 8px;font-weight:500;color:#bfcede}@media(max-width:720px){.layout{display:flex;flex-direction:column;height:auto}aside{border-right:0}.canvas{height:65vh;min-height:400px}.bar{padding:12px 18px}.hint{font-size:10px}.textures{display:flex;gap:8px}.textures img{max-height:130px;max-width:150px}}
+</style>
+<header class="bar"><strong>OBJ 贴图检查</strong><span>本地离线查看 · 文件留在电脑上</span></header>
+<div class="layout">
+<aside>
+  <button id="choose">选择解压后的模型文件夹</button>
+  <button id="choose-files">或选择 OBJ、MTL 和贴图文件</button>
+  <input id="folder" type="file" webkitdirectory multiple hidden>
+  <input id="files" type="file" multiple accept=".obj,.mtl,.png,.jpg,.jpeg,.bmp,.webp" hidden>
+  <p>选择同一模型的 OBJ、MTL 和图片。无需安装软件，也无需启动服务器。</p>
+  <label>模型<select id="model" disabled><option>尚未选择文件</option></select></label>
+  <label>显示方式<select id="mode"><option value="texture">贴图原色</option><option value="original">原始材质与透明度</option><option value="shape">纯色几何</option></select></label>
+  <p>“贴图原色”直接显示图片与 UV 的对应关系，忽略光照和透明度。用它检查眼睛、衣服是否贴在正确位置。</p>
+  <label>模型向上方向<select id="up"><option value="z">Z（当前 JackJack）</option><option value="y">Y</option></select></label>
+  <div class="row"><button id="front">正面</button><button id="back">背面</button></div>
+  <button id="reset">恢复视角</button>
+  <div id="status" class="status" role="status">等待选择文件。</div>
+  <h2>实际读取的图片</h2><div id="textures" class="textures"></div>
+</aside>
+<main id="viewport" class="canvas"><div id="empty" class="empty">选择文件后，可旋转检查贴图</div><div class="hint">左键旋转 · 滚轮缩放 · 右键平移</div></main>
+</div>
+<!-- VENDOR_SCRIPTS -->
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe4e8ee);
+const camera = new THREE.PerspectiveCamera(38, 1, .001, 1e7);
+let renderer, controls, current = null, radius = 1, available = [], urls = [], sequence = 0;
+const original = new Map(), materials = new Map();
+window.viewerState = {ready:false, loaded:false, missing:[], triangles:0, texturedMeshes:0};
+function status(message, error=false) { $('status').textContent=message; $('status').classList.toggle('error',error); }
+try {
+  renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputEncoding=THREE.sRGBEncoding;
+  $('viewport').prepend(renderer.domElement);
+  controls = new THREE.OrbitControls(camera,renderer.domElement); controls.enableDamping=true;
+  scene.add(new THREE.HemisphereLight(0xffffff,0x546579,.9));
+  const light = new THREE.DirectionalLight(0xffffff,.65); light.position.set(-1,2,3);scene.add(light);
+  const resize = () => { const w=$('viewport').clientWidth,h=$('viewport').clientHeight; renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix(); };
+  new ResizeObserver(resize).observe($('viewport'));resize();
+  const animate = () => {requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);};animate();
+  window.viewerState.ready=true;
+} catch(error) {status('浏览器无法启动 WebGL。可尝试 Edge 或 Chrome，并启用图形加速。\n'+error.message,true);}
+const basename = path => decodeURIComponent(path.replace(/\\/g,'/').split('/').pop()).toLowerCase();
+function clear() {
+  if(current) {scene.remove(current);current.traverse(o=>{if(o.geometry)o.geometry.dispose();});current=null;}
+  const unique = new Set();
+  for(const values of materials.values())for(const m of values)if(!unique.has(m)){unique.add(m);m.dispose();}
+  for(const values of original.values())for(const m of values)if(!unique.has(m)){unique.add(m);if(m.map)m.map.dispose();m.dispose();}
+  materials.clear();original.clear();urls.forEach(url=>URL.revokeObjectURL(url));urls=[];
+  $('textures').replaceChildren(); window.viewerState.loaded=false;
+}
+function view(back=false) {
+  const direction = new THREE.Vector3(-.5,.22,.84).normalize();if(back){direction.x*=-1;direction.z*=-1;}
+  const distance=radius/Math.sin(THREE.MathUtils.degToRad(camera.fov/2))*1.15;
+  camera.position.copy(direction.multiplyScalar(distance));controls.target.set(0,0,0);
+  camera.near=Math.max(radius/10000,.000001);camera.far=radius*100;camera.updateProjectionMatrix();
+  controls.minDistance=radius*.15;controls.maxDistance=radius*30;controls.update();
+}
+function orient() {
+  if(!current)return;
+  current.rotation.set($('up').value==='z'?-Math.PI/2:0,0,0);current.position.set(0,0,0);current.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(current);const center=box.getCenter(new THREE.Vector3());
+  current.position.sub(center);radius=box.getBoundingSphere(new THREE.Sphere()).radius;view();
+}
+function display() {
+  if(!current)return;
+  const mode=$('mode').value;
+  current.traverse(o=>{
+    if(!o.isMesh)return;
+    const src=original.get(o);
+    if(mode==='original')o.material=src.length===1?src[0]:src;
+    else {
+      const key=o.uuid+':'+mode;
+      if(!materials.has(key))materials.set(key,src.map(m=>new THREE.MeshBasicMaterial({
+        map:mode==='texture'?m.map:null,color:mode==='texture'&&m.map?0xffffff:0x96a9ba,
+        side:THREE.DoubleSide,vertexColors:mode==='texture'&&!m.map&&!!o.geometry.attributes.color
+      })));
+      const values=materials.get(key);o.material=values.length===1?values[0]:values;
+    }
+  });
+}
+async function loadModel() {
+  if(!renderer)return;
+  const id=++sequence;clear();$('empty').hidden=false;status('正在读取模型和贴图…');
+  const obj=available[Number($('model').value)];if(!obj)return;
+  const registry=new Map();for(const file of selectedFiles)registry.set(basename(file.name),file);
+  const missing=new Set(), used=new Set(), manager=new THREE.LoadingManager();
+  let outstanding=0, completed=false, objectParsed=false;
+  function finish() {
+    if(id!==sequence||!objectParsed||outstanding>0||completed)return;
+    completed=true;let triangles=0,textured=0,transparent=0,uvMeshes=0;
+    current.traverse(o=>{if(!o.isMesh)return;triangles+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3;
+      if(o.geometry.attributes.uv)uvMeshes++;
+      for(const m of original.get(o)){if(m.map){textured++;m.map.encoding=THREE.sRGBEncoding;m.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());m.map.needsUpdate=true;}if(m.opacity<.999)transparent++;}
+    });
+    window.viewerState={ready:true,loaded:true,missing:[...missing],triangles,texturedMeshes:textured,uvMeshes,transparentMaterials:transparent,model:obj.name};
+    status(obj.name+'\n'+triangles.toLocaleString()+' 个三角面\n'+textured+' 个图片材质 · '+uvMeshes+' 个带 UV 的网格'+
+      (transparent?'\n原始材质含透明度，可能影响原始材质模式的显示。':'')+
+      (missing.size?'\n缺少文件：'+[...missing].join('、'):'\n已找到引用的材质与图片。'),missing.size>0);
+    $('empty').hidden=true;display();
+  }
+  manager.onStart=()=>{outstanding++;};
+  manager.onLoad=()=>{outstanding=0;finish();};
+  manager.onError=url=>{missing.add(basename(url));};
+  manager.setURLModifier(url=>{
+    const name=basename(url);const file=registry.get(name);
+    if(!file){missing.add(name);return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';}
+    const blob=URL.createObjectURL(file);urls.push(blob);used.add(name);return blob;
+  });
+  try {
+    const text=await obj.text();if(id!==sequence)return;
+    const libraries=[...text.matchAll(/^mtllib\s+(.+)$/gm)].map(m=>m[1].trim());
+    const loader=new THREE.OBJLoader(manager);let creator=null;
+    for(const reference of libraries){
+      const mtl=registry.get(basename(reference));if(!mtl){missing.add(reference);continue;}
+      const parsed=new THREE.MTLLoader(manager).parse(await mtl.text(),'');
+      if(!creator)creator=parsed;else Object.assign(creator.materialsInfo,parsed.materialsInfo);
+    }
+    if(id!==sequence)return;
+    if(creator){creator.preload();loader.setMaterials(creator);}
+    current=loader.parse(text);
+    current.traverse(o=>{if(o.isMesh)original.set(o,Array.isArray(o.material)?o.material:[o.material]);});
+    scene.add(current);orient();objectParsed=true;
+    for(const name of used){
+      const file=registry.get(name);if(!file||!file.type.startsWith('image/'))continue;
+      const blob=URL.createObjectURL(file);urls.push(blob);
+      const item=document.createElement('div'),a=document.createElement('a'),img=document.createElement('img');
+      a.href=blob;a.target='_blank';a.rel='noopener';a.textContent=file.name;img.src=blob;img.alt=file.name;
+      item.append(a,img);$('textures').append(item);
+    }
+    finish();
+  }catch(error){if(id===sequence){status('加载失败：'+error.message,true);window.viewerState.error=error.message;}}
+}
+let selectedFiles=[];
+function select(files) {
+  selectedFiles=[...files];available=selectedFiles.filter(f=>/\.obj$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name));
+  $('model').replaceChildren();
+  if(!available.length){status('所选文件中没有 OBJ。请先解压 ZIP，然后选择解压后的文件夹。',true);return;}
+  for(let i=0;i<available.length;i++){const option=document.createElement('option');option.value=String(i);option.textContent=available[i].name;$('model').append(option);}
+  $('model').disabled=false;loadModel();
+}
+$('choose').onclick=()=>$('folder').click();$('choose-files').onclick=()=>$('files').click();
+$('folder').onchange=e=>select(e.target.files);$('files').onchange=e=>select(e.target.files);
+$('model').onchange=loadModel;$('mode').onchange=display;$('up').onchange=orient;
+$('front').onclick=()=>view();$('back').onclick=()=>view(true);$('reset').onclick=()=>view();
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('drop',e=>{e.preventDefault();select(e.dataTransfer.files);});
+</script>
+</html>

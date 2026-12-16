@@ -408,7 +408,7 @@ ssh -N -L 17865:127.0.0.1:7865 your-user@your-server
 | 新照片生成建筑 | 支持图片输入和 JSON 输出的视觉 API，在 `parametric_web/.env` 配置 `PARAMETRIC_VISION_BASE_URL`、`PARAMETRIC_VISION_MODEL`、`PARAMETRIC_VISION_API_KEY` | 复制 [建筑配置模板](parametric_web/.env.example)，按[建筑 README](parametric_web/README.md)配置；提交照片和审校预览会发到该端点 |
 | 单图三维生成 | Hunyuan3D-2mini、Florence-2、SAM 2 和 UniTEX 的源码/权重及相应 Python 环境，NVIDIA GPU；独立 Legolization 环境 | [Windows 安装](docs/SETUP.md)、[Linux 部署](docs/SETUP_LINUX.md)、[上游版本记录](configs/upstream.lock.json) |
 | STL/PLY → LEGO | Python 3.10–3.12 三维环境、Open3D 等处理依赖，以及 Legolization 和 LDraw | 在独立三维环境执行 `python -m pip install -e .`，设置 `LEGOLIZER_ROOT`、`PROCESSING3D_PYTHON`，按需设置 `LEGO_PYTHON` / `LEGO_CLI`；见 [3D 环境](docs/SETUP_3D_AR.md) |
-| 场景检索与实例提取 | 已准备的场景/实例数据、OpenMask3D 推理环境或已有 Scene Explorer 服务 | `OPENMASK3D_VIEWER_URL` 指向服务地址，其他本地/远端推理设置见 [OpenMask3D 部署](docs/OPENMASK3D.md) |
+| [场景检索与实例提取](third_party_extensions/OpenMask3D/) | 已准备的场景/实例数据、OpenMask3D 推理环境或已有 Scene Explorer 服务 | `OPENMASK3D_VIEWER_URL` 指向服务地址，其他本地/远端推理设置见 [OpenMask3D 部署](docs/OPENMASK3D.md) |
 | 阶段助手与图像编辑 | 对话 API；自动编辑图片另需图像编辑模型服务 | 配置 `ASSISTANT_RELAY_*`，或按百炼模式设置 `DASHSCOPE_API_KEY`；图像模型与会话设置见 [助手配置](docs/ASSISTANT_UI.md) |
 | [Prox-E 三维编辑适配源码](third_party_extensions/Prox-E/) | Prox-E / SuperDec、独立模型运行环境和视觉模型凭据 | 设置 `PROXE_ROOT`、`PROXE_ENV_SCRIPT` 等；本机网页跨服务器编辑可配置桥接隧道，见 [三维编辑部署](docs/SERVER_3D_EDITOR.md) |
 | 拼搭说明书及结构分析 | 独立 Python 3.12 环境、LeoCAD、LDraw 和说明书依赖；无桌面 Linux 还需虚拟显示 | 从 `instructions_workbench/config/portable.example.json` 建立本机配置，填 `renderer`、`ldraw_dir`、`output_root`，见 [说明书安装](instructions_workbench/README.md)及 [Linux 渲染](docs/SETUP_LINUX.md) |
